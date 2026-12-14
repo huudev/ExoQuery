@@ -16,6 +16,9 @@ open class SqlServerDialect(
   override val traceConf: TraceConfig = TraceConfig.empty,
   override val phaseConf: PhaseConfig = PhaseConfig.empty
 ) : SqlIdiom, BooleanLiteralSupport {
+  // T-SQL uses WITH for both ordinary and recursive CTEs.
+  override fun withKeyword(recursive: Boolean): Token = "WITH".token
+
   override val concatFunction: String = "+"
   override val useActionTableAliasAs = SqlIdiom.ActionTableAliasBehavior.UseAs
   override val trace: Tracer by lazy { Tracer(traceType, traceConf, 1) }

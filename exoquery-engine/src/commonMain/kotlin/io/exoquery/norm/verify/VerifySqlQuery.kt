@@ -13,6 +13,7 @@ class VerifySqlQuery {
       is FlattenSqlQuery -> verifyFlatJoin(query)
       is SetOperationSqlQuery -> verify(query.a) + verify(query.b)
       is UnaryOperationSqlQuery -> verify(query.query)
+      is WithSqlQuery -> query.definitions.fold(verify(query.body)) { result, definition -> result + verify(definition.query) }
       is TopLevelFree -> FreeVariables(query.value).toFreeVarsResult()
     }
 

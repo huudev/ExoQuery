@@ -83,6 +83,7 @@ sealed interface SqlQueryModel {
       is FlattenSqlQuery -> copy(type = f(type))
       is SetOperationSqlQuery -> copy(type = f(type))
       is UnaryOperationSqlQuery -> copy(type = f(type))
+      is WithSqlQuery -> copy(type = f(type))
       is TopLevelFree -> copy(type = f(type))
     }
 
@@ -91,6 +92,7 @@ sealed interface SqlQueryModel {
       is FlattenSqlQuery -> this.transformXR(f) // call the transformXR on FlattenSqlQuery directly
       is SetOperationSqlQuery -> SetOperationSqlQuery(a.transformXR(f), op, b.transformXR(f), type)
       is UnaryOperationSqlQuery -> UnaryOperationSqlQuery(op, query.transformXR(f), type)
+      is WithSqlQuery -> transformQueries { it.transformXR(f) }
       is TopLevelFree -> TopLevelFree(f.invoke(value) as XR.Free, type)
     }
 

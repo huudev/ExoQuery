@@ -161,6 +161,7 @@ open class SqliteDialect(
       is FlattenSqlQuery -> token
       is SetOperationSqlQuery -> stmt("${a.token} ${op.token} ${b.token}")
       is UnaryOperationSqlQuery -> stmt("SELECT ${op.token} (${query.token})")
+      is WithSqlQuery -> tokenizeWith(this)
       is TopLevelFree -> this.value.token
     }
   }

@@ -146,7 +146,9 @@ data class Dealias(override val state: XR.Ident?, val traceConfig: TraceConfig) 
             // We don't care about aliases from the sub-criteria clobbering each other. Even if there were physical queries
             // inside (which is not even possible) then they would still be in independent scopes.
             val cn = criteria.map { ord -> ord.transform { BetaReduction(it, id to retypedAlias).asExpr() } }
-            SortBy.cs(an, id, cn) to Dealias(id, traceConfig)
+            // Keep the binder and the rewritten criteria in sync. A subsequent
+            // ApplyMap must be able to substitute scalar projections in ORDER BY.
+            SortBy.cs(an, retypedAlias, cn) to Dealias(retypedAlias, traceConfig)
           } else
             SortBy.cs(an, id, criteria) to Dealias(id, traceConfig)
         }

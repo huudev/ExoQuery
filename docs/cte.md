@@ -1,0 +1,111 @@
+# Typed common table expressions
+
+This fork adds **SELECT** CTEs to the multiplatform engine. The functions return
+`SqlQuery<T>`, not SQL strings. Define them **outside** a capture, then pass the
+result to ordinary `sql { ... }` or `sql.select { ... }` blocks. No new runner,
+JDBC dependency or bundled SQLite engine is required by this API.
+
+## Try the fork locally
+
+Use the Kotlin and ExoQuery plugin versions matching this checkout (Kotlin
+`2.3.0`, plugin `2.3.0-2.0.4.PL`). The published upstream engine does **not**
+contain these extensions. With the fork checked out next to an existing
+ExoQuery application, add this to the application's `settings.gradle.kts`
+(adjust the relative path if needed):
+
+```kotlin
+includeBuild("../ExoQuery/exoquery-engine")
+```
+
+The included build substitutes the local engine for the plugin's
+`io.exoquery:exoquery-engine` dependency. Keep the rest of the checkout, including
+`build-logic` and the version catalog. Check the resolved dependency graph if
+another build already substitutes the same module.
+
+## Reuse, chain and join
+
+```kotlin
+import io.exoquery.*
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Node(val id: Int, val parentId: Int, val label: String)
+
+@Serializable
+data class Summary(val node: Int, val display: String)
+
+fun childrenOf(parentId: Int, excludedId: Int): SqlQuery<Summary> {
+  val children = sql {
+    Table<Node>().filter { it.parentId == param(parentId) }
+  }.asCte("children")
+  val summaries = sql {
+    children.filter { it.id != param(excludedId) }
+      .map { Summary(it.id, it.label.uppercase()) }
+  }.asCte("summaries")
+  return sql { summaries.sortedBy { it.node } }
+}
+```
+
+Build with `childrenOf(1, 2).buildFor.Sqlite()` and use the existing runner's
+`runOn(controller)`. In a self-join, reuse the **same** value to emit only one
+definition and one set of bindings:
+
+```kotlin
+val nodes = sql { Table<Node>().filter { it.id <= 100 } }.asCte("nodes")
+val pairs = sql.select {
+  val parent = from(nodes)
+  val child = join(nodes) { it.parentId == parent.id }
+  parent.label to child.label
+}
+```
+
+A single statement-level `WITH` contains reachable definitions in dependency
+order. The usual parameter tokens are retained in SQL order. Computed and
+nested projections have explicit positional column lists; scalar rows use a
+single `value` column. Two independent definitions cannot use the same name.
+Use simple identifiers (`[A-Za-z_][A-Za-z0-9_]*`) that do not shadow source
+tables. Prefer non-keywords for portability.
+
+## Recursion
+
+```kotlin
+fun descendants(rootId: Int): SqlQuery<Node> {
+  val seed = sql { Table<Node>().filter { it.id == param(rootId) } }
+  return seed.asRecursiveCte("tree", unionAll = false) { parents ->
+    sql.select {
+      val parent = from(parents)
+      val child = join(Table<Node>()) { it.parentId == parent.id }
+      child
+    }
+  }
+}
+```
+
+This includes the root. `unionAll = false` uses `UNION` to deduplicate **entire
+rows** on SQLite. The default `UNION ALL` retains duplicates: use it only with a
+terminating step (e.g. an acyclic tree or an explicit depth bound). Reference
+the working table exactly once in the recursive term's FROM/JOIN and return
+the same Kotlin row type as the seed. Never store the working table for use
+outside that step.
+
+## Scope and verification
+
+- Kotlin checks row types. The final SQL is assembled at runtime by the normal
+  dynamic-query path. The compiler may warn that a query could not be transformed
+  at compile time. This is not a static Room `@Query` generator.
+- This is for SELECT statements. Data-modifying CTEs, materialization hints,
+  mutual recursion and correlated CTE definitions are not part of this API.
+  An outer query can still use a CTE inside a correlated `EXISTS`.
+- SQLite is the integration target. On Android the connected SQLite engine must
+  support the query (CTEs require SQLite 3.8.3 or newer). The in-memory JDBC
+  tests do not replace Android device tests. Other dialects have their own
+  restrictions on recursive syntax, sorting, limits, aggregates and unions.
+- From the fork root with JDK 17 and the upstream build prerequisites:
+
+```sh
+./gradlew -p exoquery-engine jvmTest --tests io.exoquery.CteTest
+./gradlew :exoquery-runner-jdbc:jvmTest --tests io.exoquery.jdbc.sqlite.CteSpec
+```
+
+See the [engine tests](../exoquery-engine/src/commonTest/kotlin/io/exoquery/CteTest.kt)
+and [SQLite execution tests](../exoquery-runner-jdbc/src/test/kotlin/io/exoquery/jdbc/sqlite/CteSpec.kt).

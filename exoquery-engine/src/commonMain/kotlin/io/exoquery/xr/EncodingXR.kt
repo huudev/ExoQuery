@@ -14,6 +14,7 @@ object EncodingXR {
   val module = SerializersModule {
     polymorphic(XR.CustomQuery::class) {
       subclass(SelectClause::class, SelectClause.serializer())
+      subclass(CommonTable::class, CommonTable.serializer())
     }
     polymorphic(NameProcessorLLM::class) {
       subclass(NameProcessorLLM.CompileTimeProvided::class, NameProcessorLLM.CompileTimeProvided.serializer())

@@ -56,7 +56,13 @@ interface SqlIdiom : HasPhasePrinting, HasPhaseDisabling {
       throw RuntimeException(msg, e)
     }
 
-  fun prepareQuery(xr: XR.Query): SqlQueryModel {
+  fun prepareQuery(xr: XR.Query): SqlQueryModel =
+    if (ContainsXR.byType<XR.CustomQueryRef>(xr))
+      ExtractCommonTables(this, ::prepareSelect).apply(xr)
+    else
+      prepareSelect(xr)
+
+  private fun prepareSelect(xr: XR.Query): SqlQueryModel {
     val q = tryOrFail("Error Normalizing Query") { normalizeQuery(xr) }
     val sqlQuery = tryOrFail("Error in SqlQueryApply") { SqlQueryApply(traceConf).of(q) }
     val root = { q: SqlQueryModel -> q }
@@ -680,8 +686,22 @@ interface SqlIdiom : HasPhasePrinting, HasPhaseDisabling {
       is FlattenSqlQuery -> token
       is SetOperationSqlQuery -> +"(${a.token}) ${op.token} (${b.token})"
       is UnaryOperationSqlQuery -> +"SELECT ${op.token} (${query.token})"
+      is WithSqlQuery -> tokenizeWith(this)
       is TopLevelFree -> this.value.token
     }
+  }
+
+  fun withKeyword(recursive: Boolean): Token =
+    if (recursive) "WITH RECURSIVE".token else "WITH".token
+
+  fun tokenizeWith(query: WithSqlQuery): Token {
+    val keyword = withKeyword(query.definitions.any { it.recursive })
+    val definitions = query.definitions.map { definition ->
+      val name = tokenizeTable(definition.name)
+      val columns = definition.columns.map { tokenizeColumn(it.name, it.rename) }.mkStmt()
+      +"$name ($columns) AS (${definition.query.token})"
+    }.mkStmt()
+    return +"$keyword $definitions ${query.body.token}"
   }
 
   val SetOperation.token

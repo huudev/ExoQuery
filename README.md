@@ -5,6 +5,8 @@
 
 Language Integrated Query for Kotlin Multiplatform
 
+**In this fork:** [Typed SELECT CTEs, including recursive queries](docs/cte.md) with `asCte` and `asRecursiveCte`.
+
 * SQL Queries at Compile Time
 * Forget `eq`, use regular EqEq
 * Forget `Case().When`, use regular `if` and `when`.
